@@ -1,4 +1,4 @@
-"""python3 render.py — Pillow, ffmpeg, Droid Sans Fallback."""
+"""python3 render.py — Pillow, ffmpeg, WenQuanYi Micro Hei."""
 from PIL import Image, ImageDraw, ImageFont
 from math import sin, cos, pi, exp
 from pathlib import Path
@@ -6,7 +6,7 @@ import subprocess, random, tempfile, wave, struct
 
 root = Path(__file__).parent
 def font(n):
-    return ImageFont.truetype('/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf', n)
+    return ImageFont.truetype('/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', n)
 
 def car():
     im = Image.new('RGBA',(240,240))
@@ -64,7 +64,7 @@ for x in range(730,1120,95):
 for y in (600,2850):
     for i in range(12):
         for j in range(2):
-            d.rectangle((448+i*32,y+j*32,480+i*32,y+j*32),'#fff4dd' if (i+j)%2 else '#1c1f36')
+            d.rectangle((448+i*32,y+j*32,480+i*32,y+j*32+31),'#fff4dd' if (i+j)%2 else '#1c1f36')
     for x in (340,940):
         d.rounded_rectangle((x-65,y-8,x+65,y+60),12,'#17253c','#ffd762',4)
         d.text((x,y+24),'终点' if y==600 else '起点','white',font(42),'mm')
@@ -82,19 +82,16 @@ def frame(t):
     x = round(640+65*sin(pi*p))
     im = world.crop((0,y-430,1280,y+290))
     d = ImageDraw.Draw(im)
-    if travel:
-        for a in (-40,40):
-            for i in range(5):
-                h = (t*620+i*43)%215
-                d.line((x+a,510+h,x+a,536+h),'#6cffff',5)
     d.ellipse((x-82,359,x+82,538),'#19162f')
     s = sprite.rotate(-180*p*p*(3-2*p),Image.Resampling.BICUBIC)
     im.paste(s,(x-120,310),s)
     d.rounded_rectangle((20,16,1260,89),18,'#101931')
     d.text((640,51),'毛笔车竟能直通终点？跑跑卡丁车矿山地图又一BUG！','white',font(42),'mm')
     d.text((42,118),'矿山曲折滑坡','#ffe175',font(32),stroke_width=3,stroke_fill='#16162e')
-    if travel:
-        d.text((1205,630),'R','#83ffff',font(68),'mm',stroke_width=5,stroke_fill='#13233b')
+    if t < 7.2:
+        gear = 'D  起步' if t < .6 else ('调头' if not travel else 'R  倒车')
+        d.rounded_rectangle((1000,570,1250,670),18,'#101931')
+        d.text((1125,620),gear,'#83ffff',font(48),'mm')
     if t>=7.2:
         r = random.Random(21)
         for i in range(110):
