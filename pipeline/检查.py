@@ -146,6 +146,7 @@ def main() -> int:
     print(f"项目：{PROJECT_NAME}")
     print("脚本只读，不修改、不移动、不重写任何文件。")
     print("检查范围：规定目录和文档、素材文件名、参考图的格式尺寸大小和透明。不看画面内容，不看视频。")
+    print("同时检查 pipeline/分工.md 和 pipeline/新项目模板/分工.md 在不在。")
     print(
         "参考图限制来自交接说明和参数：PNG，16:9，每边 240 到 8000 像素，"
         "宽高比不超过 8:1，单张不超过 30 MB，不要透明底。"
@@ -155,6 +156,13 @@ def main() -> int:
         "超过 31457280 字节算超过；落在 30000000 与 31457280 之间只标成界限未写明。"
     )
     print()
+
+    for harness in (
+        ROOT / "pipeline" / "分工.md",
+        ROOT / "pipeline" / "新项目模板" / "分工.md",
+    ):
+        if not harness.is_file():
+            problems.append(f"[缺文件] {rel(harness)}")
 
     if not PROJECT.is_dir():
         problems.append(f"[缺目录] {PROJECT_NAME}")
