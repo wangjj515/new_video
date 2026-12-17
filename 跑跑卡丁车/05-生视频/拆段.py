@@ -216,15 +216,39 @@ def seconds_for(rows, action):
     return sec
 
 
+# 可见特征对照的是定妆和选定构图，不是文件名。部门总的衬衫是深蓝色，不是格子。
+VISIBLE = {
+    "部门总": "坐在桌前、戴细框眼镜、穿深蓝色衬衫的男人",
+    "技术员": "穿浅绿色夹克、白上衣、手里拿着黑手机的年轻男人",
+    "视频会议老板": "电脑屏幕里、头发花白、深色西装、红领带的人",
+    "峰哥": "留着短胡、穿深蓝色西装、白衬衫、红领带的男人",
+    "SELF": "背对镜头、穿水洗蓝连帽衫的年轻人",
+}
+TRAIT = {
+    "部门总": "坐着、细框眼镜、深蓝色衬衫",
+    "技术员": "浅绿色夹克、白上衣、拿着手机",
+    "视频会议老板": "屏幕里、花白头发、深色西装",
+    "峰哥": "短胡、深蓝色西装、红领带",
+    "SELF": "背对镜头、蓝连帽衫",
+}
+
+
 def spoken_line(row):
-    """只改送给模型的台词。剧本原文不经过这里。角色名留在冒号前。"""
+    """只改送给模型的台词。剧本原文不经过这里。角色名留在冒号前，可见特征写在括号里，不读出来。"""
     speaker, body = row.split("：", 1)
+    base = re.sub(r"（.*?）", "", speaker)
+    hint = ""
+    found = re.search(r"（(.*?)）", speaker)
+    if found:
+        hint = found.group(1)
+    bits = [bit for bit in (TRAIT.get(base, ""), hint) if bit]
+    label = base + (f"（{'，'.join(bits)}）" if bits else "")
     body = body.replace("（停顿）", "〈停半秒〉")
     body = body.replace("“self”", "self〈英语整词〉")
     body = body.replace("SELF", "self〈英语整词〉")
     body = body.replace("BUG", "bug〈英语整词〉")
     body = re.sub(r"(?<=[\u4e00-\u9fff])(self〈英语整词〉|bug〈英语整词〉)", r" \1", body)
-    return f"{speaker}：{body}"
+    return f"{label}：{body}"
 
 
 def prompt_text(shot_id, rows, images, audios, voices, direction):
@@ -245,30 +269,67 @@ def prompt_text(shot_id, rows, images, audios, voices, direction):
         lines.append("背对镜头的年轻人穿水洗蓝连帽衫，不转正脸。")
     for index, (label, _path) in enumerate(images, 1):
         if index == 1:
-            place = label.split("，", 1)[-1]
-            lines.append(
-                f"@Image1 是这一条的整体背景：{place}。"
-                "房间、光线、机位和景别都以这张图为准。它不是锁定的第一帧。"
-            )
+            if shot_id == "A1a":
+                lines.append(
+                    "这一条从 @Image1 的走廊机位向前推进，不要切到另一个机位，也不要切镜头。"
+                    "不要把画面冻住，员工可以自然动作。推进本身不是换机位。"
+                )
+            elif shot_id == "B2":
+                lines.append(
+                    "这一条保持 @Image1 的机位关系。说话时只小幅后退，不要换成另一个机位，也不要切镜头。"
+                    "不要把每个像素都冻住。这点后退不是换机位。"
+                )
+            else:
+                lines.append(
+                    "这一条保持 @Image1 的拍摄角度和机位，不换角度，也不要切镜头。"
+                    "不要把这张图的每个像素都冻住。人物照常表演，可以有很轻的跟随，但角度和机位不能变。"
+                )
         else:
-            lines.append(f"@Image{index} 只提供{label}的长相和衣服。不要用这张图的背景替换 @Image1。")
+            lines.append(
+                f"@Image{index} 只提供{label}的长相和衣服。"
+                "不要用这张图替换 @Image1 的角度、机位或背景。"
+            )
+    voice_audio = []
+    has_pron = False
     for index, (who, _file, kind) in enumerate(audios, 1):
         if kind == "声线":
-            lines.append(f"@Audio{index} 只取{who}的音色、音高和语速，不要念参考音频里的句子。")
-        elif who == "self":
+            voice_audio.append((who, index))
             lines.append(
-                f"@Audio{index} 只提供英语单词 self 的读音。"
-                "台词里的 self〈英语整词〉按这个读，一个词，不要拆开字母，也不要改用这条的嗓音。"
+                f"@Audio{index} 只属于{VISIBLE[who]}。"
+                "只取他的音色、音高和语速，不要念参考音频里的句子。"
+                "别人不要用这条嗓音。"
+            )
+        elif who == "self":
+            has_pron = True
+            lines.append(
+                f"@Audio{index} 只提供英语单词 self 的读音，不是任何人的说话声。"
+                "谁说普通话都不要用这条的嗓音。"
+                "台词里的 self〈英语整词〉只按这个读音，一个词，不要拆开字母。"
             )
         else:
+            has_pron = True
             lines.append(
-                f"@Audio{index} 只提供英语单词 bug 的读音。"
-                "台词里的 bug〈英语整词〉按这个读，一个词，不要拆开字母，也不要改用这条的嗓音。"
+                f"@Audio{index} 只提供英语单词 bug 的读音，不是任何人的说话声。"
+                "谁说普通话都不要用这条的嗓音。"
+                "台词里的 bug〈英语整词〉只按这个读音，一个词，不要拆开字母。"
             )
+    for who, index in voice_audio:
+        lines.append(f"{VISIBLE[who]}只用 @Audio{index} 的声线。")
+    if has_pron and voice_audio:
+        own = "、".join(f"@Audio{index}" for _who, index in voice_audio)
+        lines.append(f"每个角色只用自己的声线，也就是 {own}。不要把发音参考当成任何人的普通话嗓音。")
+    for label, _path in images:
+        for role in ("部门总", "技术员", "峰哥"):
+            if role in label and role not in voices:
+                lines.append(f"{VISIBLE[role]}在画面里，但这一条不要出声。")
+                break
     if "SELF" in voices:
-        lines.append("背对镜头的年轻人声音要轻、短、慢，音量低于峰哥。不要用峰哥、技术员或童声。")
+        lines.append(
+            "背对镜头、穿水洗蓝连帽衫的年轻人声音要轻、短、慢，音量低于留短胡的西装男人。"
+            "他开口时不要用峰哥的声线，也不要用 self 或 bug 发音参考的嗓音。"
+        )
     if "视频会议老板" in voices:
-        lines.append("视频会议老板要更正式，听着像从笔记本电脑扬声器里出来，不要换成部门总或技术员。")
+        lines.append("屏幕里的人要更正式，听着像从笔记本电脑扬声器里出来。房间里的人不要用他的嗓音。")
     lines.append(direction)
     if rows:
         lines.append(
@@ -389,7 +450,7 @@ def render():
         "",
         "面馆背影这组对白、喝汤和吃面加在一起超过 45 秒。单条上限是 45 秒，所以在「嗯。」之后、以及「这是价值！」之后各切一次。这两次构图仍是 `B3_SELF背影_候选1.png`，不是新机位。剧本原文不改。",
         "",
-        "送给模型的代码块里：第 1 张参考图是这一条的整体背景，后面的图只给长相和衣服。要读出来的 self 和 bug 写成小写，后面加〈英语整词〉，〈〉里的字不读。角色名仍留在冒号前，不标读音。",
+        "送给模型的代码块里：第 1 张参考图定拍摄角度和机位，不要求像素冻住。后面的图只给长相和衣服。要读出来的 self 和 bug 写成小写，后面加〈英语整词〉。发音参考不是任何人的嗓音。角色名仍留在冒号前，括号里的可见特征不读。",
         "",
         "选定的十张静帧还在，只作构图和人物参考，不再是第一帧。图片没有改，也没有删。屏幕上的字仍由剪辑贴，不交给模型画。参考图不锁像素，模型会试着重画字，所以屏幕图不放进参考图。",
         "",
