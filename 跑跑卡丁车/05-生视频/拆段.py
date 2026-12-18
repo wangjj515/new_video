@@ -9,6 +9,7 @@
 
 import math
 import re
+import sys
 import wave
 from pathlib import Path
 
@@ -17,6 +18,7 @@ ROOT = HERE.parent
 SCRIPT = ROOT / "01-输入/剧本-跑跑卡丁车.md"
 OUT = HERE / "逐段工作稿.md"
 AUDIO = HERE / "参考音频"
+PROGRESS = ROOT / "进度.md"
 
 CPS = 5  # 针对成片偏慢，按每秒 5 个字估算。不是试读。
 
@@ -48,6 +50,30 @@ SELF_B = "../03-素材-可复用/人物/SELF_B_面馆背影.png"
 EXTRA_OFFICE = "../03-素材-可复用/人物/群演_办公室员工.png"
 EXTRA_DINER = "../03-素材-可复用/人物/群演_面馆客人.png"
 EXTRA_COOK = "../03-素材-可复用/人物/群演_后厨老板.png"
+
+# 参考图只给身份，不锁定机位。选定静帧里已经提前出现的人，不能再当这一镜的机位图。
+IDENTITY_ONLY = {"B2"}
+
+
+def accepted_without_voice():
+    if not PROGRESS.is_file():
+        return set()
+    names = set()
+    for line in PROGRESS.read_text().splitlines():
+        if not line.startswith("接受无声线："):
+            continue
+        rest = line.split("：", 1)[1]
+        for part in rest.replace("，", "、").split("、"):
+            name = part.strip().strip("。")
+            if name in VOICE_ORDER:
+                names.add(name)
+    return names
+
+
+def missing_voice_names(voices):
+    accepted = accepted_without_voice()
+    return [name for name in voices if name not in VOICE_FILE and name not in accepted]
+
 
 VOICE_FILE = {
     "部门总": "声线-部门总.wav",
@@ -153,20 +179,20 @@ SHOTS = [
      "中午，破旧牛肉面馆。峰哥的脸占满画面，直视前方，神情严肃，语气坚定。第一句说完，按台词里的〈停半秒〉停大约半秒，再反问。〈〉里的字不读。不要露出桌子，也不要露出对面的人。",
      ""),
     ("B2", "油桌", [("line", 115)], 0,
-     [("构图，两碗面", B2), ("峰哥侧身", FENG_B)],
+     [("峰哥侧身", FENG_B)],
      ["峰哥"],
-     "说话的同时镜头小幅后退。说到最后一句时，已经看见他坐在油腻小桌旁：两碗牛肉面、一盘放了很久的咸菜、几张纸巾、褪色菜单、脱落的墙皮、发亮的桌面。他身体微微前倾。对面的人这一镜不入画。参考图右缘已有的耳朵和侧颊不要出现。说完停住。",
+     "中午，破旧牛肉面馆，不是纯色棚拍。说话的同时镜头从小幅近景缓缓后退。说到最后一句时，已经看见他坐在油腻小桌旁：两碗牛肉面、一盘放了很久的咸菜、几张纸巾、褪色菜单、脱落的墙皮、发亮的桌面。他身体微微前倾，看向画右画外。对面的人这一镜不入画，不要出现耳朵、侧颊或肩膀。说完停住。",
      ""),
-    ("B3a", "背影到嗯", [("line", 125), ("line", 127), ("line", 129)], 3,
+    ("B3a", "背影独白", [("line", 125), ("line", 127)], 3,
+     [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
+     ["峰哥"],
+     "背对镜头的年轻人坐姿拘谨，面前一碗牛肉面，筷子拿在手里，一直不动，这一条不要出声。峰哥把事业这整段说完，句子之间只换气。然后端起自己的碗喝一口面汤，放下，再把巴峰特这整段说完。不要拉成全店，不要夹面。",
+     ""),
+    ("B3b", "背影到价值", [("line", 129), ("line", 131), ("line", 133), ("line", 135), ("line", 136)], 0,
      [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
      ["峰哥", "SELF"],
-     "背对镜头的年轻人坐姿拘谨，面前一碗牛肉面，筷子拿在手里，一直不动。峰哥把事业这整段说完，句子之间只换气。然后端起自己的碗喝一口面汤，放下，再把巴峰特这整段说完。他只在最后轻声嗯一声。不要拉成全店，不要夹面。",
-     ""),
-    ("B3b", "背影到价值", [("line", 131), ("line", 133), ("line", 135), ("line", 136)], 0,
-     [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
-     ["峰哥", "SELF"],
-     "构图不变。峰哥接着问前女友和天赋。背对镜头的年轻人小声否认。峰哥按台词把后面的问句说完，说到能力、价值就停。不要喝汤，不要夹面，不要拉成全店。",
-     "构图仍是 B3 SELF 背影。这段接在「嗯。」后面。和上一条加在一起超过单条 45 秒，所以切开。不是新机位。"),
+     "构图不变。背对镜头的年轻人先轻声嗯一声，然后听峰哥问前女友和天赋，再小声否认。峰哥按台词把后面的问句说完，说到能力、价值就停。不要喝汤，不要夹面，不要拉成全店。",
+     "构图仍是 B3 SELF 背影。上一条是峰哥的两段，还没有「嗯。」。两段加在一起超过单条 45 秒，所以在「嗯。」之前切开。不是新机位。"),
     ("B3c", "背影到更新", [("line", 140), ("line", 142), ("line", 144)], 2,
      [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
      ["峰哥", "SELF"],
@@ -274,10 +300,10 @@ def prompt_text(shot_id, rows, images, audios, voices, direction):
                     "这一条从 @Image1 的走廊机位向前推进，不要切到另一个机位，也不要切镜头。"
                     "不要把画面冻住，员工可以自然动作。推进本身不是换机位。"
                 )
-            elif shot_id == "B2":
+            elif shot_id in IDENTITY_ONLY:
                 lines.append(
-                    "这一条保持 @Image1 的机位关系。说话时只小幅后退，不要换成另一个机位，也不要切镜头。"
-                    "不要把每个像素都冻住。这点后退不是换机位。"
+                    f"@Image1 只提供{label}的长相和衣服。不要用这张图的背景，也不要把它的景别当成机位。"
+                    "机位、桌子和房间按下面的调度。背景是破旧面馆，不是纯色棚拍。"
                 )
             else:
                 lines.append(
@@ -379,6 +405,7 @@ def render():
             raise SystemExit(f"找不到参考图：{path}")
     rendered_rows = []
     blocks = []
+    holds = []
     total = 0
     table = ["| 镜 | 秒 | 构图 | 对白 |", "| --- | ---: | --- | --- |"]
     prev_comp = None
@@ -418,10 +445,25 @@ def render():
             audio_note = "本条不传参考音频。"
         body = prompt_text(shot_id, rows, images, audios, voices, direction)
         limit_block = ["", limit_note] if limit_note else []
+        missing = missing_voice_names(voices)
+        hold_block = []
+        if missing:
+            files = "、".join(f"`参考音频/声线-{name}.wav`" for name in missing)
+            who_missing = "、".join(missing)
+            hold_block = [
+                "",
+                f"暂不提交：{who_missing} 有台词，没有 {files}。补上文件后重跑拆段.py，或在进度.md 写「接受无声线：{who_missing}」。",
+            ]
+            holds.append((shot_id, who_missing))
+        withheld = ""
+        if shot_id == "B2":
+            withheld = f"选定静帧不传入：`{Path(B2).name}`。这张图右缘已有下一镜才该出现的人，不能当机位。"
         blocks.append("\n".join([
             f"## {shot_id} · {title} · {start}–{end} 秒（请求 {sec} 秒）",
             "",
             f"构图：`{comp_name}`。",
+            *([withheld] if withheld else []),
+            *hold_block,
             *limit_block,
             "",
             f"参数：`reference_task_type=reference`，`ratio=16:9`，`duration={sec}`，`audio=true`。分辨率先用 480P 或 720P。不要传 `first_frame`、`last_frame`，也不要 `duration=-1`。`duration` 是生成窗口，不是要说满的时长。",
@@ -448,11 +490,11 @@ def render():
         "",
         "机位或构图变了才切到下一条。同一构图里的连续对白放在一条里。成片在构图变化处硬切，不再提取上一条的末帧去锁下一条。",
         "",
-        "面馆背影这组对白、喝汤和吃面加在一起超过 45 秒。单条上限是 45 秒，所以在「嗯。」之后、以及「这是价值！」之后各切一次。这两次构图仍是 `B3_SELF背影_候选1.png`，不是新机位。剧本原文不改。",
+        "面馆背影这组对白、喝汤和吃面加在一起超过 45 秒。单条上限是 45 秒，所以在「嗯。」之前、以及「这是价值！」之后各切一次。这两次构图仍是 `B3_SELF背影_候选1.png`，不是新机位。剧本原文不改。B3a 只有峰哥开口。B3b 从「嗯。」开始。",
         "",
-        "送给模型的代码块里：第 1 张参考图定拍摄角度和机位，不要求像素冻住。后面的图只给长相和衣服。要读出来的 self 和 bug 写成小写，后面加〈英语整词〉。发音参考不是任何人的嗓音。角色名仍留在冒号前，括号里的可见特征不读。",
+        "送给模型的代码块里：除了标明只定身份的镜头，第 1 张参考图定拍摄角度和机位，不要求像素冻住。只定身份的图不要把它的背景或景别当成机位。后面的图只给长相和衣服。要读出来的 self 和 bug 写成小写，后面加〈英语整词〉。发音参考不是任何人的嗓音。角色名仍留在冒号前，括号里的可见特征不读。",
         "",
-        "选定的十张静帧还在，只作构图和人物参考，不再是第一帧。图片没有改，也没有删。屏幕上的字仍由剪辑贴，不交给模型画。参考图不锁像素，模型会试着重画字，所以屏幕图不放进参考图。",
+        "选定的十张静帧还在，不再是第一帧。图片没有改，也没有删。B2 的选定图不传入，右缘已经有 SELF 的侧颊；这一条只传峰哥的定妆。其余选定图仍作构图参考。屏幕上的字仍由剪辑贴，不交给模型画。参考图不锁像素，模型会试着重画字，所以屏幕图不放进参考图。",
         "",
         "计时：去掉括号提示后，汉字和英文字母各算 1，标点不算，每秒 5 字，再加必须看见的动作秒，向上取整，限制在 2 到 45 秒。这是请求的生成窗口，不是要求说满的时长，也不是成片长度。5 字每秒是针对成片偏慢收紧的估算，不是演员试读。剧本里的停顿和沉默还在台词里，画面上只留半秒到一秒，不再留三秒空场。模型仍可能在句尾停住。剪辑剪掉尾部静音和停格，见合成单。",
         "",
@@ -463,14 +505,28 @@ def render():
         *table,
     ]
     text = "\n\n".join(["\n".join(header), *blocks])
-    return text.rstrip() + "\n", total
+    return text.rstrip() + "\n", total, holds
 
 
 def main():
-    text, total = render()
+    text, total, holds = render()
+    if "--check" in sys.argv:
+        current = OUT.read_text() if OUT.is_file() else ""
+        if current != text:
+            print("逐段工作稿.md 和拆段.py 不一致。去掉 --check 再运行才会覆盖。")
+            return 1
+        if holds:
+            for shot_id, who in holds:
+                print(f"[未齐] {shot_id}：{who} 有台词，没有声线文件")
+            return 1
+        print(f"分镜与生成器一致，{total} 秒。")
+        return 0
     OUT.write_text(text)
     print(f"写入 {OUT.name}，{total} 秒")
+    for shot_id, who in holds:
+        print(f"[未齐] {shot_id}：{who} 有台词，没有声线文件")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""检查跑跑卡丁车目录。只报告问题，不修改、不移动、不重写任何文件。"""
+"""检查含进度和剧本的项目目录。只报告问题，不修改、不移动、不重写任何文件。"""
 
 import re
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECT = ROOT / "跑跑卡丁车"
-PROJECT_NAME = "跑跑卡丁车"
 
 # 30 MB。仓库没写十进制还是 1024 进制。
 MB_DECIMAL = 30 * 1000 * 1000
@@ -32,9 +31,7 @@ REQUIRED_DIRS = (
 REQUIRED_FILES = (
     "进度.md",
     "成本.md",
-    "01-输入/剧本-跑跑卡丁车.md",
     "02-计划/制作计划.md",
-    "04-素材-本片镜头/首帧现状.md",
     "05-生视频/提示词.md",
     "05-生视频/参数.md",
     "06-成片/说明.md",
@@ -44,17 +41,23 @@ REQUIRED_FILES = (
     "处理记录/首帧.md",
 )
 
+SHOT_IMAGE_DIRS = (
+    "04-素材-本片镜头/首帧",
+    "04-素材-本片镜头/返修",
+)
+
 ASSET_DIRS = (
     "03-素材-可复用/场景",
     "03-素材-可复用/人物",
     "04-素材-本片镜头/屏幕",
     "04-素材-本片镜头/首帧",
+    "04-素材-本片镜头/返修",
 )
 
-# 剧本和已交定妆里已经在用的人物名。群演是交付里背景人物的叫法。
-CHARACTERS = ("部门总", "技术员", "视频会议老板", "峰哥", "SELF", "群演")
 SHOT_CODE = re.compile(r"[A-Za-z]\d")
 CJK = re.compile(r"[\u4e00-\u9fff]")
+ASCII_NAME = re.compile(r"[A-Za-z]{2,}")
+TRIAL_LINE = re.compile(r"^试片：", re.M)
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".tif", ".tiff", ".bmp"}
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 
@@ -70,14 +73,23 @@ def shows_shot_or_character(path: Path) -> bool:
     stem = path.stem
     if SHOT_CODE.search(stem):
         return True
-    if "SELF" in stem.upper():
+    if CJK.search(stem):
         return True
-    for name in CHARACTERS:
-        if name != "SELF" and name in stem:
-            return True
-    if path.suffix.lower() == ".blend" and CJK.search(stem):
+    if ASCII_NAME.search(stem):
         return True
     return False
+
+
+def projects() -> list[Path]:
+    found = []
+    for path in sorted(ROOT.iterdir()):
+        if not path.is_dir() or path.name.startswith("."):
+            continue
+        if path.name == "pipeline":
+            continue
+        if (path / "进度.md").is_file() and (path / "01-输入").is_dir():
+            found.append(path)
+    return found
 
 
 def read_png(path: Path):
@@ -138,14 +150,84 @@ def check_image(path: Path, problems: list[str]) -> None:
         problems.append(f"[图片] {rel(path)}：有透明通道或 tRNS，参考图不要透明底")
 
 
+def check_project(project: Path, problems: list[str]) -> tuple[int, int]:
+    name = project.name
+    image_count = 0
+    blend_count = 0
+    for directory in REQUIRED_DIRS:
+        path = project / directory
+        if not path.is_dir():
+            problems.append(f"[缺目录] {name}/{directory}")
+    for filename in REQUIRED_FILES:
+        path = project / filename
+        if not path.is_file():
+            problems.append(f"[缺文件] {name}/{filename}")
+    scripts = []
+    inbox = project / "01-输入"
+    if inbox.is_dir():
+        scripts = [path for path in inbox.glob("*.md") if path.is_file()]
+    if not scripts:
+        problems.append(f"[缺文件] {name}/01-输入 里没有剧本")
+
+    shot_png = False
+    for directory in SHOT_IMAGE_DIRS:
+        folder = project / directory
+        if folder.is_dir() and any(folder.rglob("*.png")):
+            shot_png = True
+            break
+    if shot_png and not (project / "04-素材-本片镜头/首帧现状.md").is_file():
+        problems.append(f"[缺文件] {name}/04-素材-本片镜头/首帧现状.md")
+
+    for directory in ASSET_DIRS:
+        folder = project / directory
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.rglob("*")):
+            if not path.is_file() or path.name == ".gitkeep":
+                continue
+            suffix = path.suffix.lower()
+            if suffix in IMAGE_SUFFIXES or suffix == ".blend":
+                if not shows_shot_or_character(path):
+                    problems.append(f"[文件名] {rel(path)}：看不出对应哪个镜头或哪个人物")
+            if suffix == ".blend":
+                blend_count += 1
+            elif suffix in IMAGE_SUFFIXES:
+                image_count += 1
+                check_image(path, problems)
+
+    generator = project / "05-生视频" / "拆段.py"
+    if generator.is_file():
+        progress = project / "进度.md"
+        if progress.is_file() and not TRIAL_LINE.search(progress.read_text()):
+            problems.append(f"[试片] {name}/进度.md 没有以「试片：」开头的一行")
+        proc = subprocess.run(
+            [sys.executable, str(generator), "--check"],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            text = (proc.stdout or proc.stderr).strip()
+            if not text:
+                problems.append(f"[分镜] {rel(generator)} --check 失败")
+            else:
+                for line in text.splitlines():
+                    problems.append(line if line.startswith("[") else f"[分镜] {line}")
+    return image_count, blend_count
+
+
 def main() -> int:
     problems: list[str] = []
     image_count = 0
     blend_count = 0
+    found = projects()
 
-    print(f"项目：{PROJECT_NAME}")
     print("脚本只读，不修改、不移动、不重写任何文件。")
-    print("检查范围：规定目录和文档、素材文件名、参考图的格式尺寸大小和透明。不看画面内容，不看视频。")
+    print(
+        "检查范围：每个含进度.md 和 01-输入的顶层项目。"
+        "规定目录和文档、素材文件名、参考图的格式尺寸大小和透明。"
+        "有分镜生成器时，核对它和逐段工作稿一致，并报告没有声线、仍被标成暂不提交的镜头。"
+        "不看画面内容，不看视频，不测成片时长。"
+    )
     print("同时检查 pipeline/分工.md 和 pipeline/新项目模板/分工.md 在不在。")
     print(
         "参考图限制来自交接说明和参数：PNG，16:9，每边 240 到 8000 像素，"
@@ -164,38 +246,13 @@ def main() -> int:
         if not harness.is_file():
             problems.append(f"[缺文件] {rel(harness)}")
 
-    if not PROJECT.is_dir():
-        problems.append(f"[缺目录] {PROJECT_NAME}")
-    else:
-        for directory in REQUIRED_DIRS:
-            path = PROJECT / directory
-            if not path.is_dir():
-                problems.append(f"[缺目录] {PROJECT_NAME}/{directory}")
-        for filename in REQUIRED_FILES:
-            path = PROJECT / filename
-            if not path.is_file():
-                problems.append(f"[缺文件] {PROJECT_NAME}/{filename}")
-
-        for directory in ASSET_DIRS:
-            folder = PROJECT / directory
-            if not folder.is_dir():
-                continue
-            for path in sorted(folder.rglob("*")):
-                if not path.is_file():
-                    continue
-                if path.name == ".gitkeep":
-                    continue
-                suffix = path.suffix.lower()
-                if suffix in IMAGE_SUFFIXES or suffix == ".blend":
-                    if not shows_shot_or_character(path):
-                        problems.append(
-                            f"[文件名] {rel(path)}：看不出对应哪个镜头或哪个人物"
-                        )
-                if suffix == ".blend":
-                    blend_count += 1
-                elif suffix in IMAGE_SUFFIXES:
-                    image_count += 1
-                    check_image(path, problems)
+    if not found:
+        problems.append("[缺目录] 没有找到含进度.md 和 01-输入的项目")
+    for project in found:
+        print(f"项目：{project.name}")
+        images, blends = check_project(project, problems)
+        image_count += images
+        blend_count += blends
 
     if problems:
         print(f"问题 {len(problems)} 个：")
