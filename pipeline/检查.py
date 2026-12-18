@@ -196,10 +196,10 @@ def check_project(project: Path, problems: list[str]) -> tuple[int, int]:
                 check_image(path, problems)
 
     generator = project / "05-生视频" / "拆段.py"
+    progress = project / "进度.md"
+    if progress.is_file() and not TRIAL_LINE.search(progress.read_text()):
+        problems.append(f"[试片] {name}/进度.md 没有以「试片：」开头的一行")
     if generator.is_file():
-        progress = project / "进度.md"
-        if progress.is_file() and not TRIAL_LINE.search(progress.read_text()):
-            problems.append(f"[试片] {name}/进度.md 没有以「试片：」开头的一行")
         proc = subprocess.run(
             [sys.executable, str(generator), "--check"],
             capture_output=True,
@@ -225,7 +225,8 @@ def main() -> int:
     print(
         "检查范围：每个含进度.md 和 01-输入的顶层项目。"
         "规定目录和文档、素材文件名、参考图的格式尺寸大小和透明。"
-        "有分镜生成器时，核对它和逐段工作稿一致，并报告没有声线、仍被标成暂不提交的镜头。"
+        "每个项目的进度都要有一行以「试片：」开头。"
+        "有分镜生成器时，核对它和逐段工作稿一致，并报告没有声线文件、仍被标成暂不提交的镜头。"
         "不看画面内容，不看视频，不测成片时长。"
     )
     print("同时检查 pipeline/分工.md 和 pipeline/新项目模板/分工.md 在不在。")
