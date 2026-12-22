@@ -5,10 +5,12 @@
 台词从剧本逐字取出，不改字、不调序。
 同一构图里的连续对白合成一条。只有机位或构图变了才切。
 同一构图放不下 45 秒时才切开，并写明是时长上限，不是新机位。
+剧本里的（停顿）和整行沉默各留 3 秒，不收成半秒。
 """
 
 import math
 import re
+import sys
 import wave
 from pathlib import Path
 
@@ -17,6 +19,7 @@ ROOT = HERE.parent
 SCRIPT = ROOT / "01-输入/剧本-跑跑卡丁车.md"
 OUT = HERE / "逐段工作稿.md"
 AUDIO = HERE / "参考音频"
+PROGRESS = ROOT / "进度.md"
 
 CPS = 5  # 针对成片偏慢，按每秒 5 个字估算。不是试读。
 
@@ -35,6 +38,7 @@ A2_HAND = "../04-素材-本片镜头/返修/office/A2_递手机_候选2_同墙�
 A3 = "../04-素材-本片镜头/返修/office/A3_探头_同机位.png"
 B1 = "../04-素材-本片镜头/首帧/noodle-shop/B1_峰哥极近_候选1.png"
 B2 = "../04-素材-本片镜头/返修/noodle-shop/B2_两碗面_候选1.png"
+B2_TABLE = "参考图/B2_油桌无对面.png"
 B3 = "../04-素材-本片镜头/返修/noodle-shop/B3_SELF背影_候选1.png"
 B4 = "../04-素材-本片镜头/返修/noodle-shop/B4_面馆中景_候选2.png"
 
@@ -48,6 +52,36 @@ SELF_B = "../03-素材-可复用/人物/SELF_B_面馆背影.png"
 EXTRA_OFFICE = "../03-素材-可复用/人物/群演_办公室员工.png"
 EXTRA_DINER = "../03-素材-可复用/人物/群演_面馆客人.png"
 EXTRA_COOK = "../03-素材-可复用/人物/群演_后厨老板.png"
+
+def accepted_without_voice():
+    if not PROGRESS.is_file():
+        return set()
+    names = set()
+    for line in PROGRESS.read_text().splitlines():
+        if not line.startswith("接受无声线："):
+            continue
+        rest = line.split("：", 1)[1]
+        for part in re.split(r"[、，,]", rest):
+            name = part.strip().strip("。")
+            if name in VOICE_ORDER:
+                names.add(name)
+    return names
+
+
+def voice_filename(name):
+    return VOICE_FILE.get(name, f"声线-{name}.wav")
+
+
+def missing_voice_names(voices):
+    accepted = accepted_without_voice()
+    missing = []
+    for name in voices:
+        if name in accepted:
+            continue
+        if not (AUDIO / voice_filename(name)).is_file():
+            missing.append(name)
+    return missing
+
 
 VOICE_FILE = {
     "部门总": "声线-部门总.wav",
@@ -145,28 +179,28 @@ SHOTS = [
     ], 3,
      [("构图，门口探头", A3), ("部门总", DEPT_A), ("技术员", TECH_A)],
      ["部门总", "技术员"],
-     "刚出门的技术员从门洞探回头，只露头和肩，不要再进门一次。对白接紧。「其实」和「虽然」后面的省略号只顿一下。说到物理引擎之后，技术员把手机翻过来。评论不要念，字不要生成，留给剪辑贴。部门总盯着手机，表情复杂，抬头看向电脑。技术员问完，部门总那一行省略号不读出声。沉默只留半秒，视线在电脑和手机之间换一次，马上自言自语。",
+     "刚出门的技术员从门洞探回头，只露头和肩，不要再进门一次。对白接紧。其实和虽然后面的省略号只顿一下。说到物理引擎之后，技术员把手机翻过来。评论不要念，字不要生成，留给剪辑贴。部门总盯着手机，表情复杂，抬头看向电脑。技术员问完，部门总那一行只有省略号，不读出声。沉默留三秒，不要收成半秒。这三秒里视线在电脑和手机之间换一次，然后再自言自语。",
      ""),
-    ("B1", "极近", [("line", 110)], 1,
+    ("B1", "极近", [("line", 110)], 0,
      [("构图，峰哥极近", B1), ("峰哥正面", FENG_A)],
      ["峰哥"],
-     "中午，破旧牛肉面馆。峰哥的脸占满画面，直视前方，神情严肃，语气坚定。第一句说完，按台词里的〈停半秒〉停大约半秒，再反问。〈〉里的字不读。不要露出桌子，也不要露出对面的人。",
+     "中午，破旧牛肉面馆。峰哥的脸占满画面，直视前方，神情严肃，语气坚定。第一句说完，按台词里的〈停顿〉停大约三秒，再反问。不要把这三秒收成半秒。〈〉里的字不读。不要露出桌子，也不要露出对面的人。",
      ""),
     ("B2", "油桌", [("line", 115)], 0,
-     [("构图，两碗面", B2), ("峰哥侧身", FENG_B)],
+     [("构图，油桌无对面", B2_TABLE)],
      ["峰哥"],
-     "说话的同时镜头小幅后退。说到最后一句时，已经看见他坐在油腻小桌旁：两碗牛肉面、一盘放了很久的咸菜、几张纸巾、褪色菜单、脱落的墙皮、发亮的桌面。他身体微微前倾。对面的人这一镜不入画。参考图右缘已有的耳朵和侧颊不要出现。说完停住。",
+     "硬切到这张油桌，不要从近景再往外拉。峰哥已经坐在油腻小桌旁，脸比后一镜的全店明显更大。桌上有面碗，桌面油光发亮，墙上是褪色菜单，墙皮脱落。他身体微微前倾，看向画右画外，把这一整句说完。对面没有人。不要换机位，不要露出对面的头、肩或手。",
      ""),
-    ("B3a", "背影到嗯", [("line", 125), ("line", 127), ("line", 129)], 3,
+    ("B3a", "背影独白", [("line", 125), ("line", 127)], 3,
+     [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
+     ["峰哥"],
+     "背对镜头的年轻人坐姿拘谨，面前一碗牛肉面，筷子拿在手里，一直不动，这一条不要出声。峰哥把事业这整段说完，句子之间只换气。然后端起自己的碗喝一口面汤，放下，再把巴峰特这整段说完。不要拉成全店，不要夹面。",
+     ""),
+    ("B3b", "背影到价值", [("line", 129), ("line", 131), ("line", 133), ("line", 135), ("line", 136)], 0,
      [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
      ["峰哥", "SELF"],
-     "背对镜头的年轻人坐姿拘谨，面前一碗牛肉面，筷子拿在手里，一直不动。峰哥把事业这整段说完，句子之间只换气。然后端起自己的碗喝一口面汤，放下，再把巴峰特这整段说完。他只在最后轻声嗯一声。不要拉成全店，不要夹面。",
-     ""),
-    ("B3b", "背影到价值", [("line", 131), ("line", 133), ("line", 135), ("line", 136)], 0,
-     [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
-     ["峰哥", "SELF"],
-     "构图不变。峰哥接着问前女友和天赋。背对镜头的年轻人小声否认。峰哥按台词把后面的问句说完，说到能力、价值就停。不要喝汤，不要夹面，不要拉成全店。",
-     "构图仍是 B3 SELF 背影。这段接在「嗯。」后面。和上一条加在一起超过单条 45 秒，所以切开。不是新机位。"),
+     "构图不变。背对镜头的年轻人先轻声嗯一声，然后听峰哥问前女友和天赋，再小声否认。峰哥按台词把后面的问句说完，说到能力、价值就停。不要喝汤，不要夹面，不要拉成全店。",
+     "构图仍是 B3 SELF 背影。B3a 和 B3b 加在一起超过 45 秒，不能并成一条。切开的位置放在「嗯。」之前，好让上一条只有峰哥开口。「嗯。」这一字不改变两条的请求秒数。不是新机位。不要把「嗯。」挪回上一条。"),
     ("B3c", "背影到更新", [("line", 140), ("line", 142), ("line", 144)], 2,
      [("构图，两人同桌", B3), ("峰哥侧身", FENG_B)],
      ["峰哥", "SELF"],
@@ -188,29 +222,38 @@ def dialogue_block(lines, speech):
     return rows
 
 
-def pron_flags(rows):
-    bodies = "\n".join(row.split("：", 1)[1] for row in rows)
-    return (re.search(r"self", bodies, re.I) is not None, "BUG" in bodies)
-
-
-def audio_plan(voices, want_self, want_bug):
+def audio_plan(voices):
+    """正式请求只传声线。self / bug 的发音文件不进这里。"""
     files = []
     for name in VOICE_ORDER:
-        if name in voices and name in VOICE_FILE:
-            files.append((name, VOICE_FILE[name], "声线"))
-    if want_self:
-        files.append(("self", "发音-SELF.wav", "读音"))
-    if want_bug:
-        files.append(("BUG", "发音-BUG.wav", "读音"))
+        filename = voice_filename(name)
+        if name in voices and (AUDIO / filename).is_file():
+            files.append((name, filename, "声线"))
     return files
+
+
+HOLD_SEC = 3
+
+
+def pause_seconds(rows):
+    """剧本写了的（停顿），以及整行只有省略号的沉默。不再收成半秒。"""
+    extra = 0
+    for row in rows:
+        body = row.split("：", 1)[1]
+        extra += body.count("（停顿）") * HOLD_SEC
+        bare = re.sub(r"（.*?）", "", body).strip()
+        if bare and not re.search(r"[\w]", bare) and ("…" in bare or "..." in bare):
+            extra += HOLD_SEC
+    return extra
 
 
 def seconds_for(rows, action):
     count = sum(units(row.split("：", 1)[1]) for row in rows)
+    hold = pause_seconds(rows)
     if not rows:
         sec = action
     else:
-        sec = max(2, math.ceil(count / CPS + action))
+        sec = max(2, math.ceil(count / CPS + action + hold))
     if not 2 <= sec <= 45:
         raise SystemExit(f"时长 {sec} 不在 2 到 45 秒")
     return sec
@@ -233,6 +276,22 @@ TRAIT = {
 }
 
 
+HINT_MARK = re.compile(r"〈停顿〉|self〈英语整词〉|bug〈英语整词〉")
+
+
+def quote_spoken(body):
+    """台词放进「」。〈停顿〉和〈英语整词〉留在引号外面。"""
+    parts = HINT_MARK.split(body)
+    hints = HINT_MARK.findall(body)
+    out = []
+    for index, part in enumerate(parts):
+        if part:
+            out.append(f"「{part}」")
+        if index < len(hints):
+            out.append(hints[index])
+    return "".join(out)
+
+
 def spoken_line(row):
     """只改送给模型的台词。剧本原文不经过这里。角色名留在冒号前，可见特征写在括号里，不读出来。"""
     speaker, body = row.split("：", 1)
@@ -243,24 +302,30 @@ def spoken_line(row):
         hint = found.group(1)
     bits = [bit for bit in (TRAIT.get(base, ""), hint) if bit]
     label = base + (f"（{'，'.join(bits)}）" if bits else "")
-    body = body.replace("（停顿）", "〈停半秒〉")
+    bare = re.sub(r"（.*?）", "", body).strip()
+    if bare and not re.search(r"[\w]", bare) and ("…" in bare or "..." in bare):
+        return f"{label}：〈沉默三秒〉"
+    body = body.replace("（停顿）", "〈停顿〉")
     body = body.replace("“self”", "self〈英语整词〉")
     body = body.replace("SELF", "self〈英语整词〉")
     body = body.replace("BUG", "bug〈英语整词〉")
-    body = re.sub(r"(?<=[\u4e00-\u9fff])(self〈英语整词〉|bug〈英语整词〉)", r" \1", body)
-    return f"{label}：{body}"
+    return f"{label}：{quote_spoken(body)}"
 
 
 def prompt_text(shot_id, rows, images, audios, voices, direction):
-    lines = [
-        "写实电影，16:9。这一条里不要切镜头。",
-        "无字幕，无配乐。不要生成屏幕上的字。",
-        (
-            "这条没有对白。不要加人声。动作做完就停。"
-            if not rows
-            else "语速紧。对白和该做的动作做完就停。不要放慢，不要在句尾空等。不要为了填满时长把字拉开。"
-        ),
-    ]
+    # 这一镜要发生的事放在套话前面。
+    lines = [direction, ""]
+    lines.append("写实电影，16:9。这一条里不要切镜头。")
+    lines.append("无字幕，无配乐。不要生成屏幕上的字。")
+    if not rows:
+        lines.append("这条没有对白。不要加人声。动作做完就停。")
+    elif pause_seconds(rows):
+        lines.append(
+            "语速紧。对白和该做的动作做完就停。不要放慢，不要为了填满时长把字拉开。"
+            "剧本写了的〈停顿〉和只有省略号的沉默各留大约三秒，不要收成半秒。除此之外不要在句尾空等。"
+        )
+    else:
+        lines.append("语速紧。对白和该做的动作做完就停。不要放慢，不要在句尾空等。不要为了填满时长把字拉开。")
     if shot_id.startswith("A"):
         lines.append("冷色办公室窗光。不要出现可辨认的 NEXON 标志。")
     else:
@@ -274,11 +339,6 @@ def prompt_text(shot_id, rows, images, audios, voices, direction):
                     "这一条从 @Image1 的走廊机位向前推进，不要切到另一个机位，也不要切镜头。"
                     "不要把画面冻住，员工可以自然动作。推进本身不是换机位。"
                 )
-            elif shot_id == "B2":
-                lines.append(
-                    "这一条保持 @Image1 的机位关系。说话时只小幅后退，不要换成另一个机位，也不要切镜头。"
-                    "不要把每个像素都冻住。这点后退不是换机位。"
-                )
             else:
                 lines.append(
                     "这一条保持 @Image1 的拍摄角度和机位，不换角度，也不要切镜头。"
@@ -290,34 +350,20 @@ def prompt_text(shot_id, rows, images, audios, voices, direction):
                 "不要用这张图替换 @Image1 的角度、机位或背景。"
             )
     voice_audio = []
-    has_pron = False
     for index, (who, _file, kind) in enumerate(audios, 1):
-        if kind == "声线":
-            voice_audio.append((who, index))
-            lines.append(
-                f"@Audio{index} 只属于{VISIBLE[who]}。"
-                "只取他的音色、音高和语速，不要念参考音频里的句子。"
-                "别人不要用这条嗓音。"
-            )
-        elif who == "self":
-            has_pron = True
-            lines.append(
-                f"@Audio{index} 只提供英语单词 self 的读音，不是任何人的说话声。"
-                "谁说普通话都不要用这条的嗓音。"
-                "台词里的 self〈英语整词〉只按这个读音，一个词，不要拆开字母。"
-            )
-        else:
-            has_pron = True
-            lines.append(
-                f"@Audio{index} 只提供英语单词 bug 的读音，不是任何人的说话声。"
-                "谁说普通话都不要用这条的嗓音。"
-                "台词里的 bug〈英语整词〉只按这个读音，一个词，不要拆开字母。"
-            )
+        if kind != "声线":
+            continue
+        voice_audio.append((who, index))
+        lines.append(
+            f"@Audio{index} 只属于{VISIBLE[who]}。"
+            "只取他的音色、音高和语速，不要念参考音频里的句子。"
+            "别人不要用这条嗓音。"
+        )
     for who, index in voice_audio:
         lines.append(f"{VISIBLE[who]}只用 @Audio{index} 的声线。")
-    if has_pron and voice_audio:
+    if len(voice_audio) > 1:
         own = "、".join(f"@Audio{index}" for _who, index in voice_audio)
-        lines.append(f"每个角色只用自己的声线，也就是 {own}。不要把发音参考当成任何人的普通话嗓音。")
+        lines.append(f"每个角色只用自己的声线，也就是 {own}。")
     for label, _path in images:
         for role in ("部门总", "技术员", "峰哥"):
             if role in label and role not in voices:
@@ -326,17 +372,17 @@ def prompt_text(shot_id, rows, images, audios, voices, direction):
     if "SELF" in voices:
         lines.append(
             "背对镜头、穿水洗蓝连帽衫的年轻人声音要轻、短、慢，音量低于留短胡的西装男人。"
-            "他开口时不要用峰哥的声线，也不要用 self 或 bug 发音参考的嗓音。"
+            "他开口时不要用峰哥的声线。"
         )
     if "视频会议老板" in voices:
         lines.append("屏幕里的人要更正式，听着像从笔记本电脑扬声器里出来。房间里的人不要用他的嗓音。")
-    lines.append(direction)
     if rows:
         lines.append(
-            "普通话。按台词顺序说完，不加词，不改词序。不要把词拆成一个一个字，也不要把字母分开念。"
-            "self 和 bug 各是一个英语单词，整词读出。"
-            "〈〉里的字不读。〈停半秒〉只表示停大约半秒。"
-            "角色名和括号里的提示不读。只有当前说话人动嘴。画外音不带动在场的人动嘴。"
+            "普通话。按台词顺序说完，不加词，不改词序。"
+            "引号里的才是要说的词。引号外面的不读，包括角色名、括号里的特征和〈〉里的提示。"
+            "〈停顿〉和〈沉默三秒〉都停大约三秒，不把省略号读出声。"
+            "self 和 bug 各是一个英语单词，整词读出，不要把字母分开念。"
+            "只有当前说话人动嘴。画外音不带动在场的人动嘴。"
         )
         lines.extend(spoken_line(row) for row in rows)
     return "\n".join(lines)
@@ -374,13 +420,14 @@ def check_coverage(lines, rendered_rows):
 
 def render():
     lines = load_lines()
-    for path in [A1A, A1B, A1C, A2_IN, A2_HAND, A3, B1, B2, B3, B4, DEPT_A, DEPT_B, TECH_A, BOSS_B, FENG_A, FENG_B, SELF_B, EXTRA_OFFICE, EXTRA_DINER, EXTRA_COOK]:
+    for path in [A1A, A1B, A1C, A2_IN, A2_HAND, A3, B1, B2, B2_TABLE, B3, B4, DEPT_A, DEPT_B, TECH_A, BOSS_B, FENG_A, FENG_B, SELF_B, EXTRA_OFFICE, EXTRA_DINER, EXTRA_COOK]:
         if not (HERE / path).is_file():
             raise SystemExit(f"找不到参考图：{path}")
     rendered_rows = []
     blocks = []
+    holds = []
     total = 0
-    table = ["| 镜 | 秒 | 构图 | 对白 |", "| --- | ---: | --- | --- |"]
+    table = ["| 镜 | 秒 | 第 1 张参考 | 对白 |", "| --- | ---: | --- | --- |"]
     prev_comp = None
     prev_sec = 0
     for shot_id, title, speech, action, images, voices, direction, limit_note in SHOTS:
@@ -400,15 +447,16 @@ def render():
             raise SystemExit(f"{shot_id} 构图已经换了，不应写成时长切开")
         prev_comp = comp
         prev_sec = sec
-        want_self, want_bug = pron_flags(rows)
-        audios = audio_plan(voices, want_self, want_bug)
+        audios = audio_plan(voices)
         audio_total = sum(wav_seconds(name) for _who, name, _kind in audios)
         if audio_total > 45:
             raise SystemExit(f"{shot_id} 参考音频合计 {audio_total:.1f} 秒，超过 45 秒")
         start, end = total, total + sec
         who = "、".join(voices) if voices else "无对白"
         comp_name = Path(images[0][1]).name
-        table.append(f"| {shot_id} {title} | {sec} | `{comp_name}` | {who} |")
+        table_ref = f"`{comp_name}`"
+        comp_line = f"构图：`{comp_name}`。"
+        table.append(f"| {shot_id} {title} | {sec} | {table_ref} | {who} |")
         image_lines = [f"{i}. {label}：`{path}`" for i, (label, path) in enumerate(images, 1)]
         if audios:
             audio_lines = [f"{i}. `{name}`（{kind}，{who}）" for i, (who, name, kind) in enumerate(audios, 1)]
@@ -418,13 +466,31 @@ def render():
             audio_note = "本条不传参考音频。"
         body = prompt_text(shot_id, rows, images, audios, voices, direction)
         limit_block = ["", limit_note] if limit_note else []
+        missing = missing_voice_names(voices)
+        hold_block = []
+        if missing:
+            files = "、".join(f"`参考音频/{voice_filename(name)}`" for name in missing)
+            who_missing = "、".join(missing)
+            hold_block = [
+                "",
+                f"暂不提交：{who_missing} 有台词，没有 {files}。补上文件后重跑拆段.py。若在进度.md 行首写「接受无声线：{who_missing}」，也要重跑拆段.py，这句才会消失。",
+            ]
+            holds.append((shot_id, who_missing))
+        withheld = ""
+        if shot_id == "B2":
+            withheld = (
+                f"选定静帧不传入：`{Path(B2).name}`。"
+                "右缘已有对面的人。这一条只传上面这一张油桌构图，不传灰底定妆。"
+            )
         blocks.append("\n".join([
             f"## {shot_id} · {title} · {start}–{end} 秒（请求 {sec} 秒）",
             "",
-            f"构图：`{comp_name}`。",
+            comp_line,
+            *([withheld] if withheld else []),
+            *hold_block,
             *limit_block,
             "",
-            f"参数：`reference_task_type=reference`，`ratio=16:9`，`duration={sec}`，`audio=true`。分辨率先用 480P 或 720P。不要传 `first_frame`、`last_frame`，也不要 `duration=-1`。`duration` 是生成窗口，不是要说满的时长。",
+            f"参数：`reference_task_type=reference`，`ratio=16:9`，`resolution=720P`，`duration={sec}`，`audio=true`。不要传 `first_frame`、`last_frame`，也不要 `duration=-1`。`duration` 是生成窗口，不是要说满的时长。",
             "",
             "参考图按这个顺序传入，类型都是 `reference_image`：",
             *image_lines,
@@ -442,35 +508,51 @@ def render():
     cost_480 = total * 0.05
     cost_720 = total * 0.10
     header = [
-        "# 参考模式分镜 · 2026-12-17",
+        "# 参考模式分镜 · 2026-12-18",
         "",
         "这一稿替换 2026-12-16 的 20 段、353 秒首尾帧方案。那一稿停用。没有提交 HappyWan。",
         "",
         "机位或构图变了才切到下一条。同一构图里的连续对白放在一条里。成片在构图变化处硬切，不再提取上一条的末帧去锁下一条。",
         "",
-        "面馆背影这组对白、喝汤和吃面加在一起超过 45 秒。单条上限是 45 秒，所以在「嗯。」之后、以及「这是价值！」之后各切一次。这两次构图仍是 `B3_SELF背影_候选1.png`，不是新机位。剧本原文不改。",
+        "第二场是四次硬切，不是一次连续拉远。顺序是 B1 只有脸，B2 油桌且对面没有人，B3 背影，B4 全店。B2 只传 `参考图/B2_油桌无对面.png`。这张图从选定的 B3 静帧左侧裁出，是同一张脸、同一张油桌，没有重画。选定的 `B2_两碗面_候选1.png` 右缘有对面的人，不传入。灰底定妆也不传。",
         "",
-        "送给模型的代码块里：第 1 张参考图定拍摄角度和机位，不要求像素冻住。后面的图只给长相和衣服。要读出来的 self 和 bug 写成小写，后面加〈英语整词〉。发音参考不是任何人的嗓音。角色名仍留在冒号前，括号里的可见特征不读。",
+        "面馆背影这组对白、喝汤和吃面加在一起超过 45 秒。单条上限是 45 秒，所以拆成三条，构图仍是 `B3_SELF背影_候选1.png`，不是新机位。B3a 与 B3b 的切口放在「嗯。」之前，让 B3a 只有峰哥开口。「嗯。」这一字不改变请求秒数。B3b 从「嗯。」开始，到「这是价值！」为止。剧本原文不改。",
         "",
-        "选定的十张静帧还在，只作构图和人物参考，不再是第一帧。图片没有改，也没有删。屏幕上的字仍由剪辑贴，不交给模型画。参考图不锁像素，模型会试着重画字，所以屏幕图不放进参考图。",
+        "送给模型的代码块里，这一镜要发生的事写在套话前面。第 1 张参考图定拍摄角度和机位，不要求像素冻住。后面的图只给长相和衣服。台词放在引号里。〈停顿〉和〈英语整词〉放在引号外面，不读。正式请求不传 `发音-SELF.wav` 和 `发音-BUG.wav`。",
         "",
-        "计时：去掉括号提示后，汉字和英文字母各算 1，标点不算，每秒 5 字，再加必须看见的动作秒，向上取整，限制在 2 到 45 秒。这是请求的生成窗口，不是要求说满的时长，也不是成片长度。5 字每秒是针对成片偏慢收紧的估算，不是演员试读。剧本里的停顿和沉默还在台词里，画面上只留半秒到一秒，不再留三秒空场。模型仍可能在句尾停住。剪辑剪掉尾部静音和停格，见合成单。",
+        "选定的十张静帧还在，不再是第一帧。图片没有改，也没有删。屏幕上的字仍由剪辑贴，不交给模型画。参考图不锁像素，模型会试着重画字，所以屏幕图不放进参考图。",
+        "",
+        "计时：去掉括号提示后，汉字和英文字母各算 1，标点不算，每秒 5 字，再加必须看见的动作秒，向上取整，限制在 2 到 45 秒。剧本里的（停顿），以及整行只有省略号的沉默，各另加 3 秒，不再为了每秒 5 字收成半秒。这一稿加上这两处之后，没有一条超过 45 秒，所以没有再拆。这是请求的生成窗口，不是要求说满的时长，也不是成片长度。5 字每秒是估算，不是演员试读。模型仍可能在句尾停住。剪辑剪掉尾部静音和停格，见合成单。",
         "",
         f"{len(SHOTS)} 条，生成合计 {total} 秒。国际站不传参考视频时，一遍 480P ${cost_480:.2f}，一遍 720P ${cost_720:.2f}。参考图不计秒数。官方写明参考视频按秒另计；参考音频的单价这页没有写，下面不把参考音频算进美元。游戏插片是已经交回的 8 秒文件，剪辑后贴，不另计生成秒数。",
         "",
-        "声线和发音见 [参考音频/说明.md](参考音频/说明.md)。后贴、插片和切黑见 [合成单.md](合成单.md)。",
+        "声线和发音见 [参考音频/说明.md](参考音频/说明.md)。切出和游戏画面见 [给模型.md](给模型.md)。后贴、插片和切黑见 [合成单.md](合成单.md)。",
         "",
         *table,
     ]
     text = "\n\n".join(["\n".join(header), *blocks])
-    return text.rstrip() + "\n", total
+    return text.rstrip() + "\n", total, holds
 
 
 def main():
-    text, total = render()
+    text, total, holds = render()
+    if "--check" in sys.argv:
+        current = OUT.read_text() if OUT.is_file() else ""
+        if current != text:
+            print("逐段工作稿.md 和拆段.py 不一致。去掉 --check 再运行才会覆盖。")
+            return 1
+        if holds:
+            for shot_id, who in holds:
+                print(f"[未齐] {shot_id}：{who} 有台词，没有声线文件")
+            return 1
+        print(f"分镜与生成器一致，{total} 秒。")
+        return 0
     OUT.write_text(text)
     print(f"写入 {OUT.name}，{total} 秒")
+    for shot_id, who in holds:
+        print(f"[未齐] {shot_id}：{who} 有台词，没有声线文件")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
