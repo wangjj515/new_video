@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第四场屏幕静帧。文字用 Pillow 排版，不交给图片模型写。"""
+"""第四场屏幕静帧。微信、订单、通话、字幕用 Pillow 排版。游戏画面用已生成的静帧，不再叠字。"""
 
 from pathlib import Path
 
@@ -11,12 +11,8 @@ W, H = 1920, 1080
 FONT_PATH = "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"
 
 # 剧本原文。书名号只出现在剧本写法里，画面上的标题不加书名号。
-TITLE_GAME = "跑跑卡丁车"
 MAP_MOON = "月光之城"
 MAP_SECRET = "月光之城 秘密通道"
-PLAYER_ID = "Mr.Right"
-FIRST = "第一名：Self。"
-SECOND = "第二名：Mr.Right。"
 INVITE_NOW = "Self，加入我们车队吧。相信我，只有我知道你有多强。"
 MSG_COME = "来一把？"
 MSG_THESIS = "等一下，在写论文。"
@@ -33,7 +29,6 @@ ORDER_STATUS = "配送状态：即将送达。"
 ORDER_LEFT = "剩余订单数量：0。"
 CALLING = "电话正在呼叫。"
 NO_ANSWER = "无人接听。"
-BEST = "个人最佳成绩提升0.5秒。"
 YEARS = "两年间"
 FRIEND_OK = "好友添加成功。"
 CHAT_PARTNER = "Mr.Right"
@@ -234,25 +229,9 @@ def plate(name: str) -> Image.Image:
     return im
 
 
-def shade_band(im: Image.Image, top: int, bottom: int, alpha: int) -> None:
-    overlay = Image.new("RGBA", im.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
-    draw.rectangle((0, top, W, bottom), fill=(6, 10, 22, alpha))
-    base = im.convert("RGBA")
-    im.paste(Image.alpha_composite(base, overlay).convert("RGB"))
-
-
 def results(second: bool, name: str) -> None:
-    im = plate("结算台_月光之城.png")
-    shade_band(im, 0, 210, 150)
-    shade_band(im, 860, H, 170)
-    draw = ImageDraw.Draw(im)
-    draw_center(draw, (W // 2, 78), TITLE_GAME, font(36), "#F4F7FF")
-    draw_center(draw, (W // 2, 150), "比赛结算", font(64), "#FFE08A")
-    draw_center(draw, (W // 2, 930), FIRST, font(72), "#FFFFFF")
-    if second:
-        draw_center(draw, (W // 2, 1010), SECOND, font(56), "#D7E4FF")
-    save(im, name)
+    # 2026-12-22，Jiajun 决定结算不再叠字，直接用生成的游戏图。
+    save(plate("结算台_月光之城.png"), name)
 
 
 def delivery() -> None:
@@ -294,31 +273,18 @@ def phone_call(status: str, name: str, ended: bool) -> None:
 
 
 def computer_game(map_name: str, filename: str) -> None:
-    im = plate("月光之城秘密通道_比赛画面.png")
-    shade_band(im, 0, 110, 140)
-    shade_band(im, 980, H, 150)
-    draw = ImageDraw.Draw(im)
-    draw.text((48, 32), TITLE_GAME, font=font(40), fill="#FFFFFF")
-    id_text = "玩家ID：" + PLAYER_ID + "。"
-    tw, _ = text_size(draw, id_text, font(36))
-    draw.text((W - 48 - tw, 36), id_text, font=font(36), fill="#FFE08A")
-    draw.text((48, 1010), "地图：" + map_name + "。", font=font(36), fill="#F4F7FF")
-    save(im, filename)
+    # 2026-12-22，Jiajun 决定电脑游戏图不再叠标题、地图和玩家 ID。
+    plate_name = (
+        "月光之城秘密通道_双车.png"
+        if map_name == MAP_SECRET
+        else "月光之城秘密通道_比赛画面.png"
+    )
+    save(plate(plate_name), filename)
 
 
 def personal_best() -> None:
-    im = plate("月光之城秘密通道_比赛画面.png")
-    shade_band(im, 0, 110, 140)
-    shade_band(im, 980, H, 150)
-    draw = ImageDraw.Draw(im)
-    draw.text((48, 32), TITLE_GAME, font=font(40), fill="#FFFFFF")
-    id_text = "玩家ID：" + PLAYER_ID + "。"
-    tw, _ = text_size(draw, id_text, font(36))
-    draw.text((W - 48 - tw, 36), id_text, font=font(36), fill="#FFE08A")
-    rounded(draw, (360, 430, 1560, 650), 24, "#10182A", outline="#FFE08A", width=3)
-    draw_center(draw, (W // 2, 540), BEST, font(64), "#FFFFFF")
-    draw.text((48, 1010), "地图：" + MAP_MOON + "。", font=font(36), fill="#F4F7FF")
-    save(im, "镜头49-59_电脑_个人最佳成绩提升0.5秒.png")
+    # 2026-12-22，Jiajun 决定个人最佳成绩不再做成文字条，直接用生成的比赛画面。
+    save(plate("月光之城秘密通道_比赛画面.png"), "镜头49-59_电脑_个人最佳成绩提升0.5秒.png")
 
 
 def subtitle() -> None:
