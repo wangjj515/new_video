@@ -6,6 +6,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 OUT = Path(__file__).resolve().parent
+PLATE = OUT / "游戏插片"
 W, H = 1920, 1080
 FONT_PATH = "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"
 
@@ -225,24 +226,32 @@ def wechat_list() -> None:
     save(im, "镜头05_手机_微信_聊天列表_对象Mr.Right.png")
 
 
+def plate(name: str) -> Image.Image:
+    path = PLATE / name
+    im = Image.open(path).convert("RGB")
+    if im.size != (W, H):
+        im = im.resize((W, H), Image.Resampling.LANCZOS)
+    return im
+
+
+def shade_band(im: Image.Image, top: int, bottom: int, alpha: int) -> None:
+    overlay = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    draw.rectangle((0, top, W, bottom), fill=(6, 10, 22, alpha))
+    base = im.convert("RGBA")
+    im.paste(Image.alpha_composite(base, overlay).convert("RGB"))
+
+
 def results(second: bool, name: str) -> None:
-    im = new("#0B1020")
+    im = plate("结算台_月光之城.png")
+    shade_band(im, 0, 210, 150)
+    shade_band(im, 860, H, 170)
     draw = ImageDraw.Draw(im)
-    for i in range(H):
-        shade = 11 + int(18 * i / H)
-        draw.line((0, i, W, i), fill=(shade, shade + 6, shade + 22))
-    draw.rectangle((0, 0, W, 12), fill="#F0C14A")
-    draw_center(draw, (W // 2, 160), "比赛结算", font(64), "#F0C14A")
-    draw_center(draw, (W // 2, 250), TITLE_GAME, font(36), "#C9D4F0")
-    # 名次牌
-    rounded(draw, (360, 360, 1560, 560), 24, "#1A2440", outline="#F0C14A", width=3)
-    draw_center(draw, (W // 2, 460), FIRST, font(84), "#FFFFFF")
+    draw_center(draw, (W // 2, 78), TITLE_GAME, font(36), "#F4F7FF")
+    draw_center(draw, (W // 2, 150), "比赛结算", font(64), "#FFE08A")
+    draw_center(draw, (W // 2, 930), FIRST, font(72), "#FFFFFF")
     if second:
-        rounded(draw, (360, 600, 1560, 800), 24, "#1A2440", outline="#8FA0C8", width=3)
-        draw_center(draw, (W // 2, 700), SECOND, font(84), "#E8EEFF")
-        draw_center(draw, (W // 2, 920), MAP_MOON, font(36), "#9AABC8")
-    else:
-        draw_center(draw, (W // 2, 700), MAP_MOON, font(36), "#9AABC8")
+        draw_center(draw, (W // 2, 1010), SECOND, font(56), "#D7E4FF")
     save(im, name)
 
 
@@ -285,31 +294,30 @@ def phone_call(status: str, name: str, ended: bool) -> None:
 
 
 def computer_game(map_name: str, filename: str) -> None:
-    im = new("#070B14")
+    im = plate("月光之城秘密通道_比赛画面.png")
+    shade_band(im, 0, 110, 140)
+    shade_band(im, 980, H, 150)
     draw = ImageDraw.Draw(im)
-    # 赛道画面空着：这里不画示意赛道，也不放假的比赛动作。
-    draw.rectangle((0, 0, W, H), fill="#070B14")
-    draw.rectangle((0, 0, W, 96), fill="#10182A")
-    draw.text((48, 28), TITLE_GAME, font=font(40), fill="#FFFFFF")
-    draw.text((1420, 32), "玩家ID：" + PLAYER_ID + "。", font=font(36), fill="#F0C14A")
-    draw.rectangle((0, 984, W, H), fill="#10182A")
-    draw.text((48, 1010), "地图：" + map_name + "。", font=font(36), fill="#E8EEFF")
-    # 空视口边框，留给后来贴上的真实赛道画面。
-    draw.rectangle((80, 140, 1840, 940), outline="#243049", width=3)
+    draw.text((48, 32), TITLE_GAME, font=font(40), fill="#FFFFFF")
+    id_text = "玩家ID：" + PLAYER_ID + "。"
+    tw, _ = text_size(draw, id_text, font(36))
+    draw.text((W - 48 - tw, 36), id_text, font=font(36), fill="#FFE08A")
+    draw.text((48, 1010), "地图：" + map_name + "。", font=font(36), fill="#F4F7FF")
     save(im, filename)
 
 
 def personal_best() -> None:
-    im = new("#070B14")
+    im = plate("月光之城秘密通道_比赛画面.png")
+    shade_band(im, 0, 110, 140)
+    shade_band(im, 980, H, 150)
     draw = ImageDraw.Draw(im)
-    draw.rectangle((0, 0, W, 96), fill="#10182A")
-    draw.text((48, 28), TITLE_GAME, font=font(40), fill="#FFFFFF")
-    draw.text((1420, 32), "玩家ID：" + PLAYER_ID + "。", font=font(36), fill="#F0C14A")
-    draw.rectangle((80, 140, 1840, 940), outline="#243049", width=3)
-    rounded(draw, (360, 430, 1560, 650), 24, "#1A2440", outline="#F0C14A", width=3)
+    draw.text((48, 32), TITLE_GAME, font=font(40), fill="#FFFFFF")
+    id_text = "玩家ID：" + PLAYER_ID + "。"
+    tw, _ = text_size(draw, id_text, font(36))
+    draw.text((W - 48 - tw, 36), id_text, font=font(36), fill="#FFE08A")
+    rounded(draw, (360, 430, 1560, 650), 24, "#10182A", outline="#FFE08A", width=3)
     draw_center(draw, (W // 2, 540), BEST, font(64), "#FFFFFF")
-    draw.rectangle((0, 984, W, H), fill="#10182A")
-    draw.text((48, 1010), "地图：" + MAP_MOON + "。", font=font(36), fill="#E8EEFF")
+    draw.text((48, 1010), "地图：" + MAP_MOON + "。", font=font(36), fill="#F4F7FF")
     save(im, "镜头49-59_电脑_个人最佳成绩提升0.5秒.png")
 
 
